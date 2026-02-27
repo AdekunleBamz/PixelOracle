@@ -186,6 +186,10 @@ contract PixelOracle is ERC721, ERC721URIStorage, ERC721Enumerable, Ownable, Ree
     function getTokensByCreator(address creator) external view returns (uint256[] memory) {
         return tokensByCreator[creator];
     }
+    
+    function getRemainingSupply() external view returns (uint256) {
+        return maxSupply - _tokenIdCounter;
+    }
 
     // ============================================
     // Required Overrides
