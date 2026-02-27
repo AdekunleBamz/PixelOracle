@@ -28,6 +28,12 @@ contract PixelOracle is ERC721, ERC721URIStorage, ERC721Enumerable, Ownable, Ree
     // Track AI generation prompts (hash for gas efficiency)
     mapping(uint256 => bytes32) public promptHash;
     
+    // Track tokens by creator
+    mapping(address => uint256[]) public tokensByCreator;
+    
+    // Pause state for emergency
+    bool public paused = false;
+    
     // Events
     event ArtworkCreated(
         uint256 indexed tokenId,
@@ -41,6 +47,18 @@ contract PixelOracle is ERC721, ERC721URIStorage, ERC721Enumerable, Ownable, Ree
         string theme,
         string message
     );
+    
+    event PriceUpdated(
+        uint256 oldPrice,
+        uint256 newPrice
+    );
+    
+    event SupplyUpdated(
+        uint256 oldSupply,
+        uint256 newSupply
+    );
+    
+    event ContractPaused(bool status);
 
     // ============================================
     // Constructor
@@ -65,6 +83,7 @@ contract PixelOracle is ERC721, ERC721URIStorage, ERC721Enumerable, Ownable, Ree
         string memory metadataURI,
         bytes32 _promptHash
     ) external onlyOwner nonReentrant returns (uint256) {
+        require(!paused, "Contract is paused");
         require(_tokenIdCounter < maxSupply, "Max supply reached");
         
         uint256 tokenId = _tokenIdCounter;
@@ -75,6 +94,7 @@ contract PixelOracle is ERC721, ERC721URIStorage, ERC721Enumerable, Ownable, Ree
         
         creationTime[tokenId] = block.timestamp;
         promptHash[tokenId] = _promptHash;
+        tokensByCreator[to].push(tokenId);
         
         emit ArtworkCreated(tokenId, to, metadataURI, block.timestamp);
         
@@ -86,6 +106,7 @@ contract PixelOracle is ERC721, ERC721URIStorage, ERC721Enumerable, Ownable, Ree
      * @param metadataURI IPFS URI for the artwork metadata
      */
     function publicMint(string memory metadataURI) external payable nonReentrant returns (uint256) {
+        require(!paused, "Contract is paused");
         require(msg.value >= mintPrice, "Insufficient payment");
         require(_tokenIdCounter < maxSupply, "Max supply reached");
         
@@ -96,6 +117,7 @@ contract PixelOracle is ERC721, ERC721URIStorage, ERC721Enumerable, Ownable, Ree
         _setTokenURI(tokenId, metadataURI);
         
         creationTime[tokenId] = block.timestamp;
+        tokensByCreator[msg.sender].push(tokenId);
         
         emit ArtworkCreated(tokenId, msg.sender, metadataURI, block.timestamp);
         
@@ -132,11 +154,13 @@ contract PixelOracle is ERC721, ERC721URIStorage, ERC721Enumerable, Ownable, Ree
     // ============================================
     
     function setMintPrice(uint256 newPrice) external onlyOwner {
+        emit PriceUpdated(mintPrice, newPrice);
         mintPrice = newPrice;
     }
     
     function setMaxSupply(uint256 newMaxSupply) external onlyOwner {
         require(newMaxSupply >= _tokenIdCounter, "Cannot set below current supply");
+        emit SupplyUpdated(maxSupply, newMaxSupply);
         maxSupply = newMaxSupply;
     }
     
@@ -145,6 +169,22 @@ contract PixelOracle is ERC721, ERC721URIStorage, ERC721Enumerable, Ownable, Ree
         require(balance > 0, "No funds to withdraw");
         (bool success, ) = payable(owner()).call{value: balance}("");
         require(success, "Withdrawal failed");
+    }
+    
+    function pause() external onlyOwner {
+        require(!paused, "Already paused");
+        paused = true;
+        emit ContractPaused(true);
+    }
+    
+    function unpause() external onlyOwner {
+        require(paused, "Not paused");
+        paused = false;
+        emit ContractPaused(false);
+    }
+    
+    function getTokensByCreator(address creator) external view returns (uint256[] memory) {
+        return tokensByCreator[creator];
     }
 
     // ============================================
